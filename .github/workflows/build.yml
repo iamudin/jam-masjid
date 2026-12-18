@@ -18,6 +18,9 @@ jobs:
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
+        with:
+          # paket 'tools' sudah tidak ada di cmdline-tools baru
+          packages: platform-tools
 
       - uses: gradle/actions/setup-gradle@v4
         with:
