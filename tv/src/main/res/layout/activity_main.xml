@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- WebView template ditambahkan dari kode pada index 0 -->
+
+    <LinearLayout
+        android:id="@+id/overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#E6061A13"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:padding="48dp">
+
+        <ImageView
+            android:id="@+id/qr"
+            android:layout_width="360dp"
+            android:layout_height="360dp"
+            android:background="#FFFFFF"
+            android:contentDescription="QR pairing"
+            android:padding="12dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="48dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Hubungkan HP Pengurus"
+                android:textColor="#E8C46A"
+                android:textSize="40sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="1. Buka aplikasi Jam Masjid Remote di HP\n2. Tekan &quot;Pindai QR dari TV&quot;\n3. Arahkan kamera ke kode QR ini\n\nTekan OK di remote TV untuk menampilkan / menyembunyikan layar ini."
+                android:textColor="#FFFFFF"
+                android:textSize="22sp" />
+
+            <TextView
+                android:id="@+id/info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:textColor="#A8D5C2"
+                android:textSize="18sp" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

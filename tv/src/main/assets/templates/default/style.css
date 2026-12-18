@@ -1,0 +1,109 @@
+:root {
+  --bg1: #04241b;
+  --bg2: #0b4a37;
+  --gold: #e8c46a;
+  --gold-soft: rgba(232, 196, 106, 0.25);
+  --text: #f5f1e6;
+  --muted: #a9cbbd;
+  --card: rgba(255, 255, 255, 0.06);
+  --card-border: rgba(232, 196, 106, 0.35);
+  --next: #e8c46a;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100vw; height: 100vh; overflow: hidden;
+  background: radial-gradient(ellipse at 30% 20%, var(--bg2), var(--bg1) 70%);
+  color: var(--text);
+  font-family: "Roboto", "Noto Sans", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+#app {
+  display: grid;
+  grid-template-rows: 12vh 1fr 18vh 6.5vh;
+  gap: 1.6vh;
+  height: 100vh;
+  padding: 2vh 2vw 0 2vw;
+}
+
+/* ---------- header */
+.top { display: flex; justify-content: space-between; align-items: center; border-bottom: 0.25vh solid var(--gold-soft); }
+.masjid-name { font-size: 4.6vh; font-weight: 700; color: var(--gold); letter-spacing: 0.05em; text-transform: uppercase; }
+.masjid-address { font-size: 2.3vh; color: var(--muted); margin-top: 0.6vh; }
+.dates { text-align: right; }
+.date-masehi { font-size: 3vh; font-weight: 500; }
+.date-hijri { font-size: 2.6vh; color: var(--gold); margin-top: 0.6vh; }
+
+/* ---------- middle */
+.middle { display: grid; grid-template-columns: 1fr 30vw; gap: 1.6vw; min-height: 0; }
+
+.slides {
+  position: relative; overflow: hidden; border-radius: 1.6vh;
+  background: #000; border: 0.25vh solid var(--card-border);
+}
+.slide {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; background: #000;
+  opacity: 0; transition: opacity 1s ease;
+}
+.slide.show { opacity: 1; }
+.slides-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; color: var(--muted);
+}
+.empty-ornament { font-size: 14vh; color: var(--gold); opacity: 0.6; }
+.empty-text { font-size: 2.6vh; line-height: 1.5; margin-top: 2vh; }
+
+.side { display: grid; grid-template-rows: 1fr 1fr; gap: 1.6vh; }
+.clock-card, .next-card {
+  background: var(--card); border: 0.25vh solid var(--card-border); border-radius: 1.6vh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.clock { font-size: 13vh; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+.clock .sec { font-size: 5vh; color: var(--gold); margin-left: 0.8vw; vertical-align: top; }
+.next-label { font-size: 2.8vh; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+.next-label span { color: var(--gold); font-weight: 700; }
+.next-time { font-size: 6vh; font-weight: 700; margin-top: 0.6vh; }
+.next-countdown { font-size: 4.6vh; color: var(--gold); margin-top: 0.6vh; }
+
+/* ---------- jadwal */
+.prayers { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.9vw; }
+.prayer {
+  background: var(--card); border: 0.25vh solid var(--card-border); border-radius: 1.4vh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transition: all 0.4s ease;
+}
+.prayer .p-name { font-size: 2.6vh; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.prayer .p-time { font-size: 5.6vh; font-weight: 700; margin-top: 0.6vh; }
+.prayer.sunnah .p-time { font-size: 4.6vh; opacity: 0.85; }
+.prayer.next { background: var(--next); border-color: var(--next); transform: translateY(-0.8vh); }
+.prayer.next .p-name, .prayer.next .p-time { color: #1d1606; }
+
+/* ---------- running text */
+.ticker { display: flex; align-items: center; background: rgba(0, 0, 0, 0.35); margin: 0 -2vw; border-top: 0.25vh solid var(--gold-soft); }
+.ticker-label { background: var(--gold); color: #1d1606; font-weight: 700; font-size: 2.4vh; height: 100%; display: flex; align-items: center; padding: 0 1.6vw; }
+.ticker-track { flex: 1; overflow: hidden; white-space: nowrap; position: relative; height: 100%; display: flex; align-items: center; }
+.ticker-text { display: inline-block; padding-left: 100%; font-size: 3vh; animation: ticker 30s linear infinite; }
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+
+/* ---------- layar fase */
+.phase {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(ellipse at center, #0b4a37, #021610 75%);
+  transition: opacity 0.6s ease; z-index: 10;
+}
+.phase.hidden { opacity: 0; pointer-events: none; }
+.phase-title { font-size: 12vh; font-weight: 800; color: var(--gold); letter-spacing: 0.08em; }
+.phase-sub { font-size: 4.5vh; margin-top: 1vh; }
+.phase-count { font-size: 24vh; font-weight: 700; margin-top: 2vh; line-height: 1; }
+.phase-note { font-size: 3.6vh; color: var(--muted); margin-top: 3vh; }
+
+.phase.sholat { background: #000; }
+.phase.sholat .phase-title { font-size: 5vh; color: #4b5d55; }
+.phase.sholat .phase-sub { color: #3b4a44; font-size: 3vh; }
+.phase.sholat .phase-count { font-size: 9vh; color: #2f3c36; }
+.phase.sholat .phase-note { color: #2f3c36; }
+
+.phase.iqamah .phase-count { color: var(--gold); }

@@ -1,0 +1,40 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build APK TV & HP
+        run: gradle --no-daemon :tv:assembleDebug :mobile:assembleDebug
+
+      - name: Paketkan contoh template
+        run: |
+          mkdir -p out
+          cp tv/build/outputs/apk/debug/tv-debug.apk out/JamMasjid-TV.apk
+          cp mobile/build/outputs/apk/debug/mobile-debug.apk out/JamMasjid-Remote-HP.apk
+          (cd templates/contoh-klasik && zip -r ../../out/template-contoh-klasik.zip .)
+          (cd tv/src/main/assets/templates/default && zip -r ../../../../../../out/template-default-sumber.zip .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JamMasjid-APK
+          path: out/*

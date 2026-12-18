@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jam Masjid</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="masjid">
+        <div id="masjidName" class="masjid-name">Masjid</div>
+        <div id="masjidAddress" class="masjid-address"></div>
+      </div>
+      <div class="dates">
+        <div id="dateMasehi" class="date-masehi"></div>
+        <div id="dateHijri" class="date-hijri"></div>
+      </div>
+    </header>
+
+    <main class="middle">
+      <section id="slides" class="slides">
+        <div id="slidesEmpty" class="slides-empty">
+          <div class="empty-ornament">۞</div>
+          <div class="empty-text">Belum ada media.<br>Tambahkan foto / video dari aplikasi HP.</div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <div class="clock-card">
+          <div class="clock"><span id="clockHM">00:00</span><span id="clockS" class="sec">00</span></div>
+        </div>
+        <div class="next-card">
+          <div class="next-label">Menuju <span id="nextName">-</span></div>
+          <div id="nextTime" class="next-time">--:--</div>
+          <div id="nextCountdown" class="next-countdown">-00:00:00</div>
+        </div>
+      </aside>
+    </main>
+
+    <section id="prayers" class="prayers"></section>
+
+    <footer class="ticker">
+      <div class="ticker-label">INFO</div>
+      <div class="ticker-track"><div id="tickerText" class="ticker-text"></div></div>
+    </footer>
+  </div>
+
+  <!-- Layar fase: adzan / iqamah / sholat -->
+  <div id="phase" class="phase hidden">
+    <div class="phase-inner">
+      <div id="phaseTitle" class="phase-title">ADZAN</div>
+      <div id="phaseSub" class="phase-sub"></div>
+      <div id="phaseCount" class="phase-count">00:00</div>
+      <div id="phaseNote" class="phase-note"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
