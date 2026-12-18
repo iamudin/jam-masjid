@@ -188,6 +188,7 @@ class MainActivity : Activity(), ApiServer.Events {
             .setDomain(HOST)
             .addPathHandler("/template/", WebViewAssetLoader.InternalStoragePathHandler(this, templates.dirOf(id)))
             .addPathHandler("/media/", WebViewAssetLoader.InternalStoragePathHandler(this, store.mediaDir))
+            .addPathHandler("/logo/", WebViewAssetLoader.InternalStoragePathHandler(this, store.logoDir))
             .build()
         web?.loadUrl("https://$HOST/template/index.html?t=${System.currentTimeMillis()}")
         // Pengaman: jika template tidak memanggil JamMasjidNative.ready() dalam 20 detik, kembali ke bawaan.

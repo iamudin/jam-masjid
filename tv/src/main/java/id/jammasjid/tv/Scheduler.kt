@@ -151,8 +151,13 @@ class Scheduler(private val store: Store) {
             put("masjid", JSONObject().apply {
                 put("name", s.optString("masjidName"))
                 put("address", s.optString("address"))
+                val logo = s.optString("logoFile")
+                put("logo", if (logo.isNotEmpty()) "/logo/$logo" else "")
             })
-            put("runningText", s.optString("runningText"))
+            val texts = s.optJSONArray("runningTexts") ?: JSONArray()
+            put("runningTexts", texts)
+            // gabungan 1 baris, untuk template lama yang masih memakai runningText
+            put("runningText", (0 until texts.length()).joinToString("   •   ") { texts.optString(it) })
             put("prayers", prayers)
             put("next", next)
             put("phase", phase)

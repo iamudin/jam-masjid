@@ -77,8 +77,9 @@ Fungsi lain: `JamMasjidNative.log("pesan")` untuk debug (muncul di logcat dengan
     "dayOfWeek": 5,
     "isFriday": true
   },
-  "masjid": { "name": "Masjid Al-Ikhlas", "address": "Jl. Contoh No. 1" },
-  "runningText": "Selamat datang ...",
+  "masjid": { "name": "Masjid Al-Ikhlas", "address": "Jl. Contoh No. 1", "logo": "/logo/logo-1734500000000.png" },
+  "runningTexts": ["Selamat datang ...", "Mohon matikan HP ..."],
+  "runningText": "Selamat datang ...   •   Mohon matikan HP ...",
   "prayers": [
     { "key": "imsak",   "name": "Imsak",   "time": "03:54", "epoch": 0, "wajib": false },
     { "key": "subuh",   "name": "Subuh",   "time": "04:04", "epoch": 0, "wajib": true },
@@ -114,9 +115,19 @@ Fungsi lain: `JamMasjidNative.log("pesan")` untuk debug (muncul di logcat dengan
 | `phase.remainingSec` | Sisa detik fase saat ini (untuk hitung mundur adzan/iqamah) |
 | `phase.isJumat` | `true` saat waktu Jumat (tanpa iqamah, fase `sholat` = khutbah + sholat) |
 | `media[].durationSec` | `0` = pakai `settings.slideDurationSec` (gambar) atau sampai video selesai |
+| `masjid.logo` | URL logo masjid, atau `""` jika belum di-upload. Tampilkan di kiri nama & alamat hanya jika tidak kosong |
+| `runningTexts` | Daftar teks berjalan (urut sesuai aplikasi HP). Tampilkan berurutan dengan pemisah |
+| `runningText` | Semua `runningTexts` digabung jadi 1 baris (untuk template lama) |
 | `version` | Berubah setiap pengaturan atau media diubah dari HP |
 
 Media diakses dengan URL seperti `/media/xxxx.jpg`, langsung pakai di `<img src>` atau `<video src>`.
+
+**Semua media berasio 16:9.** HP dan TV menolak foto / video dengan rasio lain (toleransi 2%).
+Buat bingkai media 16:9 juga (`aspect-ratio: 16 / 9`) agar media mengisi penuh tanpa garis hitam.
+
+**Transisi** yang dipakai template bawaan: video berganti dengan crossfade lembut (±1,6 detik),
+foto berganti dengan animasi acak (geser, zoom, flip, blur, wipe, lingkaran, dsb.). Template lain bebas
+membuat transisi sendiri, lihat `nextSlide()` di `tv/src/main/assets/templates/default/app.js`.
 
 ## 5. Tips
 

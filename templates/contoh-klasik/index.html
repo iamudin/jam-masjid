@@ -10,14 +10,20 @@
   body { background: linear-gradient(160deg, #13224f 0%, #0a1330 60%, #050a1c 100%); }
   .wrap { display: grid; grid-template-columns: 1fr 34vw; height: 100vh; }
   .left { display: flex; flex-direction: column; padding: 4vh 3vw 9vh 3vw; }
+  .head { display: flex; align-items: center; gap: 1.2vw; }
+  .logo { height: 8vh; width: auto; max-width: 12vw; object-fit: contain; }
+  .logo[hidden] { display: none; }
   .name { font-size: 5vh; font-weight: 700; color: #f3d27a; }
   .addr { font-size: 2.4vh; color: #9fb0e0; margin-top: .5vh; }
   .clock { font-size: 22vh; font-weight: 800; line-height: 1; margin-top: 3vh; }
   .clock small { font-size: 7vh; color: #f3d27a; }
   .date { font-size: 3.2vh; margin-top: 1vh; }
   .hijri { font-size: 3vh; color: #f3d27a; margin-top: .6vh; }
-  .media { flex: 1; margin-top: 3vh; border-radius: 2vh; overflow: hidden; background: #000; position: relative; }
-  .media img, .media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .media-area { flex: 1; min-height: 0; margin-top: 3vh; position: relative; }
+  /* frame media 16:9 */
+  .media { position: absolute; left: 0; top: 0; height: 100%; max-width: 100%; aspect-ratio: 16 / 9;
+    border-radius: 2vh; overflow: hidden; background: #000; }
+  .media img, .media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .right { background: rgba(255,255,255,.05); border-left: .3vh solid rgba(243,210,122,.4); padding: 4vh 2vw;
     padding-bottom: 9vh; display: flex; flex-direction: column; justify-content: center; gap: 1.2vh; }
   .row { display: flex; justify-content: space-between; align-items: center; padding: 1.4vh 1.6vw;
@@ -29,7 +35,8 @@
   .count b { color: #f3d27a; font-size: 4.4vh; display: block; }
   .ticker { position: fixed; left: 0; right: 0; bottom: 0; height: 6vh; background: #f3d27a; color: #10183a;
     font-size: 3vh; display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
-  .ticker span { padding-left: 100%; animation: run 30s linear infinite; }
+  .ticker #ticker { padding-left: 100%; animation: run 30s linear infinite; }
+  .ticker .sep { margin: 0 2vw; opacity: .6; }
   @keyframes run { to { transform: translateX(-100%); } }
   .phase { position: fixed; inset: 0; background: #050a1c; display: none; flex-direction: column;
     align-items: center; justify-content: center; text-align: center; z-index: 5; }
@@ -43,12 +50,14 @@
 <body>
 <div class="wrap">
   <div class="left">
-    <div class="name" id="name"></div>
-    <div class="addr" id="addr"></div>
+    <div class="head">
+      <img class="logo" id="logo" alt="" hidden>
+      <div><div class="name" id="name"></div><div class="addr" id="addr"></div></div>
+    </div>
     <div class="clock" id="clock"></div>
     <div class="date" id="date"></div>
     <div class="hijri" id="hijri"></div>
-    <div class="media" id="media"></div>
+    <div class="media-area"><div class="media" id="media"></div></div>
   </div>
   <div class="right">
     <div id="list"></div>
@@ -64,7 +73,7 @@
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var dur = function (s) { s = Math.max(0, s | 0); var h = s / 3600 | 0, m = (s % 3600) / 60 | 0;
     return (h ? h + ':' + pad(m) : pad(m)) + ':' + pad(s % 60); };
-  var st, mediaKey = '', list = [], idx = -1, timer, tick = null;
+  var st, mediaKey = '', list = [], idx = -1, timer, tick = null, logo = null, lastFx = -1, seq = 0;
 
   window.jmUpdate = function (s) {
     st = s;
@@ -72,6 +81,12 @@
     $('clock').innerHTML = c[0] + ':' + c[1] + '<small>:' + c[2] + '</small>';
     $('name').textContent = s.masjid.name;
     $('addr').textContent = s.masjid.address;
+    if (logo !== (s.masjid.logo || '')) {
+      logo = s.masjid.logo || '';
+      var lg = $('logo');
+      lg.hidden = true;
+      if (logo) { lg.onload = function () { lg.hidden = false; }; lg.src = logo; } else lg.removeAttribute('src');
+    }
     $('date').textContent = s.date.masehi;
     $('hijri').textContent = s.date.hijri;
     $('list').innerHTML = s.prayers.filter(function (p) { return p.key !== 'dhuha'; }).map(function (p) {
@@ -80,7 +95,15 @@
     }).join('');
     $('nextName').textContent = s.next.name;
     $('nextCount').textContent = '-' + dur(s.next.remainingSec);
-    if (tick !== s.runningText) { tick = s.runningText; $('ticker').textContent = tick; }
+    var texts = s.runningTexts || [s.runningText];
+    if (tick !== JSON.stringify(texts)) {
+      tick = JSON.stringify(texts);
+      $('ticker').innerHTML = '';
+      texts.forEach(function (t, i) {
+        if (i) { var d = document.createElement('span'); d.className = 'sep'; d.textContent = '✦'; $('ticker').appendChild(d); }
+        $('ticker').appendChild(document.createTextNode(t));
+      });
+    }
 
     var ph = s.phase, box = $('phase');
     box.className = 'phase' + (ph.mode === 'normal' ? '' : ' on ' + ph.mode);
@@ -92,23 +115,50 @@
     if (k !== mediaKey) { mediaKey = k; list = s.media; idx = -1; next(); }
   };
 
+  // video: crossfade pelan; gambar: animasi acak
+  var FX = [
+    [{ opacity: 0 }, { opacity: 1 }],
+    [{ transform: 'translateX(100%)' }, { transform: 'none' }],
+    [{ transform: 'translateX(-100%)' }, { transform: 'none' }],
+    [{ transform: 'translateY(100%)' }, { transform: 'none' }],
+    [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }],
+    [{ opacity: 0, transform: 'scale(1.4)' }, { opacity: 1, transform: 'none' }],
+    [{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }],
+    [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }]
+  ];
+
   function next() {
     clearTimeout(timer);
     var box = $('media');
-    box.innerHTML = '';
-    if (!list.length) return;
+    if (!list.length) { box.innerHTML = ''; return; }
     idx = (idx + 1) % list.length;
-    var m = list[idx], el;
+    var m = list[idx], el, shown = false, my = ++seq;
+    if (list.length === 1 && box.firstChild && box.firstChild.getAttribute('data-id') === m.id) return;
+    var show = function () {
+      if (shown || my !== seq) return; shown = true;
+      var old = Array.prototype.slice.call(box.children, 0, -1), kf, ms;
+      if (m.type === 'video') { kf = FX[0]; ms = 1600; el.play().catch(function () { }); }
+      else { var i; do { i = Math.random() * FX.length | 0; } while (i === lastFx); lastFx = i; kf = FX[i]; ms = 1100; }
+      el.style.visibility = 'visible';
+      el.animate(kf, { duration: ms, easing: 'ease-in-out' });
+      setTimeout(function () { old.forEach(function (o) { if (o.pause) o.pause(); box.removeChild(o); }); }, ms + 50);
+      timer = setTimeout(next, m.type === 'video' ? (m.durationSec || 600) * 1000
+        : (m.durationSec || st.settings.slideDurationSec || 10) * 1000);
+    };
     if (m.type === 'video') {
-      el = document.createElement('video'); el.src = m.url; el.autoplay = true; el.muted = !st.settings.videoSound;
+      el = document.createElement('video'); el.muted = !st.settings.videoSound; el.preload = 'auto';
       el.onended = next; el.onerror = function () { timer = setTimeout(next, 2000); };
-      timer = setTimeout(next, (m.durationSec || 600) * 1000);
+      el.addEventListener('loadeddata', show);
       if (list.length === 1) el.loop = true;
     } else {
-      el = document.createElement('img'); el.src = m.url;
-      timer = setTimeout(next, (m.durationSec || st.settings.slideDurationSec || 10) * 1000);
+      el = document.createElement('img'); el.onload = show;
+      el.onerror = function () { timer = setTimeout(next, 2000); };
     }
+    el.setAttribute('data-id', m.id);
+    el.style.visibility = 'hidden';
+    el.src = m.url;
     box.appendChild(el);
+    timer = setTimeout(show, 4000);
   }
 
   try { window.jmUpdate(JSON.parse(JamMasjidNative.getState())); JamMasjidNative.ready(); } catch (e) { }

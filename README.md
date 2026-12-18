@@ -14,7 +14,7 @@ Dua aplikasi Android:
 - Jadwal Imsak, Subuh, Syuruq, Dhuha, Dzuhur/Jumat, Ashar, Maghrib, Isya, **dihitung sendiri di TV** (kriteria Kemenag: Subuh 20°, Isya 18°, ihtiyat 2 menit), plus koreksi menit per waktu.
 - Hitung mundur ke sholat berikutnya, layar **adzan → iqamah → sholat (redup)**, mode Jumat (khutbah).
 - Bunyi beep saat adzan dan saat iqamah dimulai.
-- Slideshow foto & video, teks berjalan.
+- Slideshow foto & video dalam bingkai 16:9 (video: transisi lembut, foto: animasi acak), daftar teks berjalan, logo masjid.
 - **Template HTML/CSS/JS yang bisa diganti dari HP** (upload file .zip). Jika template rusak, TV otomatis kembali ke template bawaan.
 - Server lokal di port 8787 dengan token keamanan (dari QR).
 - Terbuka otomatis saat TV menyala, layar tidak mati, tombol Back diabaikan (mode kiosk).
@@ -22,7 +22,7 @@ Dua aplikasi Android:
 **HP**
 - Pindai QR di TV → tersambung otomatis lewat Wi-Fi Direct (data seluler HP tetap aktif).
 - Alternatif: mode "Wi-Fi yang sama" jika masjid punya Wi-Fi.
-- Atur identitas masjid, lokasi (bisa pakai GPS HP), metode, koreksi, durasi iqamah/adzan/sholat, teks berjalan.
+- Atur identitas masjid, lokasi (bisa pakai GPS HP), metode, koreksi, durasi iqamah/adzan/sholat, daftar teks berjalan, logo masjid. Media dicek rasio 16:9 sebelum dikirim.
 - Upload foto/video (per potongan 1 MB, **bisa dilanjutkan** jika terputus), urutkan, aktif/nonaktifkan, hapus.
 - Upload, aktifkan, dan hapus template.
 - Samakan jam TV dengan HP, tes tampilan adzan/iqamah (75 detik), lihat jadwal hari ini.

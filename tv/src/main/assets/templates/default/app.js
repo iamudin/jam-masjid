@@ -14,7 +14,9 @@
   var mediaList = [];
   var slideIndex = -1;
   var slideTimer = null;
-  var currentSlide = null;
+  var shownSlide = null;    // slide yang sedang tampil
+  var pendingSlide = null;  // slide berikutnya yang masih dimuat
+  var logoValue = null;
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -43,12 +45,13 @@
 
     setText('masjidName', s.masjid.name);
     setText('masjidAddress', s.masjid.address);
+    renderLogo(s.masjid.logo || '');
     setText('dateMasehi', s.date.masehi);
     setText('dateHijri', s.date.hijri);
 
     renderPrayers(s);
     renderNext(s);
-    renderTicker(s.runningText || '');
+    renderTicker(Array.isArray(s.runningTexts) ? s.runningTexts : (s.runningText ? [s.runningText] : []));
     renderPhase(s);
     updateMedia(s);
   }
@@ -82,12 +85,38 @@
     setText('nextCountdown', '-' + fmtDuration(s.next.remainingSec));
   }
 
-  function renderTicker(text) {
-    if (text === tickerValue) return;
-    tickerValue = text;
+  // Logo tampil di kiri nama masjid hanya jika sudah di-upload
+  function renderLogo(url) {
+    if (url === logoValue) return;
+    logoValue = url;
+    var img = $('masjidLogo');
+    if (!url) { img.hidden = true; img.removeAttribute('src'); return; }
+    img.onload = function () { img.hidden = false; };
+    img.onerror = function () { img.hidden = true; };
+    img.src = url;
+  }
+
+  // Teks berjalan: daftar teks, ditampilkan berurutan dengan pemisah ornamen
+  function renderTicker(list) {
+    var key = JSON.stringify(list);
+    if (key === tickerValue) return;
+    tickerValue = key;
     var el = $('tickerText');
-    el.textContent = text;
-    var dur = Math.max(18, Math.round(text.length * 0.22));
+    el.innerHTML = '';
+    var totalLen = 0;
+    list.forEach(function (t, i) {
+      if (i > 0) {
+        var sep = document.createElement('span');
+        sep.className = 'ticker-sep';
+        sep.textContent = '۞';
+        el.appendChild(sep);
+      }
+      var span = document.createElement('span');
+      span.textContent = t;
+      el.appendChild(span);
+      totalLen += t.length + 6;
+    });
+    var dur = Math.max(18, Math.round(totalLen * 0.22));
     el.style.animation = 'none';
     void el.offsetWidth; // restart animasi
     el.style.animation = 'ticker ' + dur + 's linear infinite';
@@ -131,45 +160,95 @@
     nextSlide();
   }
 
+  // Video: transisi lembut. Gambar: animasi acak (tidak sama dua kali berturut-turut).
+  var IMAGE_FX = ['fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down', 'zoom-in',
+                  'zoom-out', 'flip', 'blur', 'rotate', 'wipe', 'circle'];
+  var FX_MS = 1700;
+  var lastFx = '';
+
+  function pickImageFx() {
+    var fx;
+    do { fx = IMAGE_FX[Math.floor(Math.random() * IMAGE_FX.length)]; } while (fx === lastFx);
+    lastFx = fx;
+    return fx;
+  }
+
+  function removeSlide(el) {
+    if (!el) return;
+    if (el.tagName === 'VIDEO') { el.pause(); el.removeAttribute('src'); el.load(); }
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }
+
   function nextSlide() {
     clearTimeout(slideTimer);
-    var box = $('slides');
+    removeSlide(pendingSlide);
+    pendingSlide = null;
     if (!mediaList.length) {
-      if (currentSlide) { box.removeChild(currentSlide); currentSlide = null; }
+      removeSlide(shownSlide);
+      shownSlide = null;
       return;
     }
     slideIndex = (slideIndex + 1) % mediaList.length;
     var item = mediaList[slideIndex];
-    var el;
-    if (item.type === 'video') {
-      el = document.createElement('video');
-      el.src = item.url;
-      el.autoplay = true;
+    // hanya 1 media dan sudah tampil: tidak perlu transisi ke dirinya sendiri
+    if (mediaList.length === 1 && shownSlide && shownSlide.getAttribute('data-id') === item.id) return;
+
+    var isVideo = item.type === 'video';
+    var fx = isVideo ? 'soft' : pickImageFx();
+    var el = document.createElement(isVideo ? 'video' : 'img');
+    el.className = 'slide';
+    el.setAttribute('data-id', item.id);
+    pendingSlide = el;
+
+    var started = false;
+    function start() {
+      if (started || pendingSlide !== el) return;
+      started = true;
+      clearTimeout(slideTimer);
+      pendingSlide = null;
+      var old = shownSlide;
+      shownSlide = el;
+
+      el.classList.add('fx-' + fx + '-in');
+      el.addEventListener('animationend', function done(e) {
+        if (e.target !== el) return;
+        el.removeEventListener('animationend', done);
+        if (shownSlide === el) el.className = 'slide show';
+      });
+      if (old) {
+        old.className = 'slide show fx-' + fx + '-out';
+        setTimeout(function () { removeSlide(old); }, FX_MS + 100);
+      }
+
+      if (isVideo) {
+        el.play().catch(function () { });
+        // pengaman: video terlalu panjang / macet
+        slideTimer = setTimeout(nextSlide, (item.durationSec > 0 ? item.durationSec : 600) * 1000);
+      } else {
+        var dur = item.durationSec > 0 ? item.durationSec : (state ? state.settings.slideDurationSec : 10);
+        slideTimer = setTimeout(nextSlide, Math.max(3, dur) * 1000);
+      }
+    }
+
+    if (isVideo) {
       el.muted = !(state && state.settings.videoSound);
       el.playsInline = true;
-      el.onended = nextSlide;
-      el.onerror = function () { slideTimer = setTimeout(nextSlide, 2000); };
-      // pengaman: video terlalu panjang / macet
-      slideTimer = setTimeout(nextSlide, (item.durationSec > 0 ? item.durationSec : 600) * 1000);
-    } else {
-      el = document.createElement('img');
+      el.preload = 'auto';
+      if (mediaList.length === 1) el.loop = true;
+      el.onended = function () { if (shownSlide === el) nextSlide(); };
+      el.onerror = function () {
+        if (pendingSlide === el || shownSlide === el) { clearTimeout(slideTimer); slideTimer = setTimeout(nextSlide, 2000); }
+      };
+      el.addEventListener('loadeddata', start);   // mulai transisi setelah frame pertama siap
       el.src = item.url;
-      var dur = item.durationSec > 0 ? item.durationSec : (state ? state.settings.slideDurationSec : 10);
-      slideTimer = setTimeout(nextSlide, Math.max(3, dur) * 1000);
+    } else {
+      el.onload = start;
+      el.onerror = function () { if (pendingSlide === el) { clearTimeout(slideTimer); slideTimer = setTimeout(nextSlide, 2000); } };
+      el.src = item.url;
     }
-    el.className = 'slide';
-    box.appendChild(el);
-    var old = currentSlide;
-    currentSlide = el;
-    requestAnimationFrame(function () { el.classList.add('show'); });
-    if (old) {
-      old.classList.remove('show');
-      setTimeout(function () {
-        if (old.tagName === 'VIDEO') { old.pause(); old.removeAttribute('src'); old.load(); }
-        if (old.parentNode) old.parentNode.removeChild(old);
-      }, 1100);
-    }
-    if (mediaList.length === 1 && item.type === 'video') el.loop = true;
+    $('slides').appendChild(el);
+    // pengaman: jika media lambat dimuat, tetap ditampilkan
+    slideTimer = setTimeout(start, 4000);
   }
 
   // ------------------------------------------------------------ mulai

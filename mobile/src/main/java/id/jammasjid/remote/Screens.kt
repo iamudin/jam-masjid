@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,11 +46,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -195,14 +198,16 @@ fun ConnectionScreen(s: AppState) {
 
 // ===================================================================== PENGATURAN / JADWAL
 
-private enum class FType { HEADER, TEXT, LONG, NUM, BOOL }
+private enum class FType { HEADER, TEXT, LONG, NUM, BOOL, LOGO, TEXTLIST }
 private data class F(val key: String, val label: String, val type: FType)
 
 private val FIELDS = listOf(
     F("", "Identitas Masjid", FType.HEADER),
     F("masjidName", "Nama masjid", FType.TEXT),
     F("address", "Alamat", FType.TEXT),
-    F("runningText", "Teks berjalan (info / pengumuman)", FType.LONG),
+    F("", "Logo masjid", FType.LOGO),
+    F("", "Teks Berjalan (info / pengumuman)", FType.HEADER),
+    F("runningTexts", "Teks berjalan", FType.TEXTLIST),
     F("", "Lokasi & Metode Hitung", FType.HEADER),
     F("latitude", "Lintang / latitude (mis. -6.2)", FType.NUM),
     F("longitude", "Bujur / longitude (mis. 106.81)", FType.NUM),
@@ -242,16 +247,23 @@ fun SettingsScreen(s: AppState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val values = remember { mutableStateMapOf<String, String>() }
+    val texts = remember { mutableStateListOf<String>() }
+    var logoFile by remember { mutableStateOf("") }
 
     fun load() = s.run(scope, "Mengambil pengaturan...") {
         val o = s.io { s.client().getObj("/api/settings") }
-        for (f in FIELDS) if (f.key.isNotEmpty()) values[f.key] = o.opt(f.key)?.toString() ?: ""
+        val arr = o.optJSONArray("runningTexts") ?: JSONArray()
+        texts.clear()
+        for (i in 0 until arr.length()) texts.add(arr.optString(i))
+        logoFile = o.optString("logoFile")
+        for (f in FIELDS) if (f.key.isNotEmpty() && f.type != FType.TEXTLIST) values[f.key] = o.opt(f.key)?.toString() ?: ""
     }
 
     fun save() {
         val patch = JSONObject()
+        patch.put("runningTexts", JSONArray(texts.map { it.trim() }.filter { it.isNotEmpty() }))
         for (f in FIELDS) {
-            if (f.key.isEmpty()) continue
+            if (f.key.isEmpty() || f.type == FType.TEXTLIST) continue
             val v = values[f.key] ?: continue
             if (f.type == FType.NUM && v.trim().replace(',', '.').toDoubleOrNull() == null) {
                 s.toast("Isian \"${f.label}\" harus berupa angka"); return
@@ -276,6 +288,32 @@ fun SettingsScreen(s: AppState) {
         }
     }
 
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val cr = context.contentResolver
+        s.run(scope, "Mengunggah logo...") {
+            val (name, size) = s.io { TvClient.fileInfo(cr, uri) }
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext !in setOf("png", "jpg", "jpeg", "webp")) throw java.io.IOException("Logo harus PNG, JPG, atau WEBP")
+            if (size > 5L * 1024 * 1024) throw java.io.IOException("Logo maksimal 5 MB")
+            val client = s.client()
+            val uid = s.io { client.upload(cr, uri, name, size) { sent, total ->
+                s.progressText = "Mengunggah logo (${if (total > 0) sent * 100 / total else 100}%)"
+            } }
+            val r = JSONObject(s.io {
+                client.request("POST", "/api/logo/commit", JSONObject().put("uploadId", uid).put("name", name).toString())
+            })
+            logoFile = r.optString("logoFile")
+            s.toast("Logo terpasang di TV")
+        }
+    }
+
+    fun deleteLogo() = s.run(scope, "Menghapus logo...") {
+        s.io { s.client().request("DELETE", "/api/logo") }
+        logoFile = ""
+        s.toast("Logo dihapus dari TV")
+    }
+
     LaunchedEffect(s.connected) { if (s.connected && values.isEmpty()) load() }
 
     Page("Jadwal & Pengaturan") {
@@ -286,13 +324,28 @@ fun SettingsScreen(s: AppState) {
         }
         if (values.isEmpty()) {
             Text("Tekan \"Ambil dari TV\" untuk memuat pengaturan.")
-        } else SettingsForm(values) { locPerm.launch(Manifest.permission.ACCESS_FINE_LOCATION) }
+        } else SettingsForm(
+            values, texts,
+            onUseLocation = { locPerm.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
+            logoSection = {
+                LogoSection(
+                    s, logoFile,
+                    onPick = { logoPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },
+                    onDelete = { deleteLogo() }
+                )
+            }
+        )
         if (values.isNotEmpty()) Button(onClick = { save() }, Modifier.fillMaxWidth()) { Text("Simpan ke TV") }
     }
 }
 
 @Composable
-private fun SettingsForm(values: MutableMap<String, String>, onUseLocation: () -> Unit) {
+private fun SettingsForm(
+    values: MutableMap<String, String>,
+    texts: SnapshotStateList<String>,
+    onUseLocation: () -> Unit,
+    logoSection: @Composable () -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (f in FIELDS) {
             when (f.type) {
@@ -305,6 +358,8 @@ private fun SettingsForm(values: MutableMap<String, String>, onUseLocation: () -
                         }
                     }
                 }
+                FType.LOGO -> logoSection()
+                FType.TEXTLIST -> RunningTextList(texts)
                 FType.BOOL -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f.label, Modifier.weight(1f))
                     Switch(
@@ -326,6 +381,75 @@ private fun SettingsForm(values: MutableMap<String, String>, onUseLocation: () -
     }
 }
 
+@Composable
+private fun LogoSection(s: AppState, logoFile: String, onPick: () -> Unit, onDelete: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Logo masjid", fontWeight = FontWeight.Medium)
+            Text(
+                if (logoFile.isNotEmpty()) "Logo terpasang. Tampil di sebelah kiri nama & alamat masjid."
+                else "Belum ada logo. Jika di-upload, logo tampil di sebelah kiri nama & alamat masjid.",
+                fontSize = 13.sp
+            )
+            Text("PNG transparan paling bagus. Maks. 5 MB.", fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPick, enabled = s.busy == null) {
+                    Text(if (logoFile.isNotEmpty()) "Ganti logo" else "Upload logo")
+                }
+                if (logoFile.isNotEmpty()) TextButton(onClick = onDelete, enabled = s.busy == null) { Text("Hapus logo") }
+            }
+            ProgressHint(s)
+        }
+    }
+}
+
+/** Teks berjalan sebagai daftar: tiap teks bisa diubah, diurutkan, dan dihapus. */
+@Composable
+private fun RunningTextList(texts: SnapshotStateList<String>) {
+    var draft by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Tiap teks tampil berurutan di baris bawah layar TV.", fontSize = 13.sp)
+        if (texts.isEmpty()) Text("Belum ada teks berjalan.", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+        texts.forEachIndexed { i, t ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${i + 1}.", Modifier.width(26.dp), fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = t,
+                        onValueChange = { texts[i] = it.replace("\n", " ") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Column {
+                        IconButton(
+                            onClick = { texts.add(i - 1, texts.removeAt(i)) },
+                            enabled = i > 0, modifier = Modifier.size(36.dp)
+                        ) { Icon(Icons.Filled.KeyboardArrowUp, "Naik") }
+                        IconButton(
+                            onClick = { texts.add(i + 1, texts.removeAt(i)) },
+                            enabled = i < texts.size - 1, modifier = Modifier.size(36.dp)
+                        ) { Icon(Icons.Filled.KeyboardArrowDown, "Turun") }
+                    }
+                    IconButton(onClick = { texts.removeAt(i) }) { Icon(Icons.Filled.Delete, "Hapus") }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.replace("\n", " ") },
+                label = { Text("Teks baru") },
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = { texts.add(draft.trim()); draft = "" },
+                enabled = draft.isNotBlank() && texts.size < 50
+            ) { Text("Tambah") }
+        }
+        Text("Jangan lupa tekan \"Simpan ke TV\".", fontSize = 12.sp)
+    }
+}
+
 @SuppressLint("MissingPermission")
 private fun lastLocation(context: Context): Location? {
     val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -342,6 +466,7 @@ fun MediaScreen(s: AppState) {
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf(listOf<JSONObject>()) }
     var confirmDelete by remember { mutableStateOf<JSONObject?>(null) }
+    var rejected by remember { mutableStateOf<List<String>>(emptyList()) }
 
     fun refresh() = s.run(scope, "Memuat media...") {
         val arr = s.io { s.client().getArr("/api/media") }
@@ -357,7 +482,7 @@ fun MediaScreen(s: AppState) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        uploadMedia(s, scope, context, uris) { refresh() }
+        uploadMedia(s, scope, context, uris, onRejected = { rejected = it }) { refresh() }
     }
 
     LaunchedEffect(s.connected) { if (s.connected) refresh() }
@@ -370,7 +495,8 @@ fun MediaScreen(s: AppState) {
         }
         ProgressHint(s)
         Text(
-            "Format: JPG, PNG, WEBP, GIF, MP4 (H.264), WEBM. File disimpan di TV dan tetap tampil tanpa HP.",
+            "Rasio wajib 16:9 (mis. 1920×1080 atau 1280×720), selain itu akan ditolak. " +
+                "Format: JPG, PNG, WEBP, GIF, MP4 (H.264), WEBM. File disimpan di TV dan tetap tampil tanpa HP.",
             fontSize = 13.sp
         )
         if (items.isEmpty()) Text("Belum ada media di TV.")
@@ -381,7 +507,8 @@ fun MediaScreen(s: AppState) {
                         Text(m.optString("name"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                         Text(
                             (if (m.optString("type") == "video") "Video" else "Foto") +
-                                " • " + String.format(Locale.US, "%.1f MB", m.optLong("size") / 1048576.0),
+                                " • " + String.format(Locale.US, "%.1f MB", m.optLong("size") / 1048576.0) +
+                                (if (m.optInt("width") > 0) " • ${m.optInt("width")}×${m.optInt("height")}" else ""),
                             fontSize = 12.sp
                         )
                     }
@@ -398,6 +525,21 @@ fun MediaScreen(s: AppState) {
                 }
             }
         }
+    }
+
+    if (rejected.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { rejected = emptyList() },
+            title = { Text("Rasio harus 16:9") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("File berikut tidak dikirim ke TV:")
+                    rejected.forEach { Text("• $it", fontSize = 13.sp) }
+                    Text("Potong (crop) ke rasio 16:9 dulu, mis. 1920×1080, lalu upload lagi.", fontSize = 13.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { rejected = emptyList() }) { Text("Mengerti") } }
+        )
     }
 
     confirmDelete?.let { m ->
@@ -420,25 +562,47 @@ fun MediaScreen(s: AppState) {
     }
 }
 
-private fun uploadMedia(s: AppState, scope: CoroutineScope, context: Context, uris: List<Uri>, done: () -> Unit) {
+private fun uploadMedia(
+    s: AppState, scope: CoroutineScope, context: Context, uris: List<Uri>,
+    onRejected: (List<String>) -> Unit, done: () -> Unit
+) {
     val cr = context.contentResolver
-    s.run(scope, "Mengunggah media...") {
-        val client = s.client()
+    s.run(scope, "Memeriksa rasio media...") {
+        // 1. periksa rasio semua file dulu, yang tidak 16:9 tidak dikirim
+        val ok = mutableListOf<Triple<Uri, String, Long>>()
+        val bad = mutableListOf<String>()
         uris.forEachIndexed { i, uri ->
+            s.progressText = "Memeriksa ${i + 1}/${uris.size}..."
             val (name, size) = s.io { TvClient.fileInfo(cr, uri) }
-            val uid = s.io {
-                client.upload(cr, uri, name, size) { sent, total ->
-                    val pct = if (total > 0) sent * 100 / total else 100
-                    s.progressText = "Mengunggah ${i + 1}/${uris.size}: $name ($pct%)"
-                }
-            }
-            s.io {
-                client.request("POST", "/api/media/commit",
-                    JSONObject().put("uploadId", uid).put("name", name).put("size", size).toString())
+            val video = MediaCheck.isVideo(context, uri, name)
+            val dim = s.io { MediaCheck.displaySize(context, uri, video) }
+            when {
+                dim == null -> bad += "$name: tidak bisa dibaca"
+                !MediaCheck.is16by9(dim.first, dim.second) ->
+                    bad += "$name: ${dim.first}×${dim.second} (${MediaCheck.ratioLabel(dim.first, dim.second)})"
+                else -> ok += Triple(uri, name, size)
             }
         }
-        s.toast("${uris.size} media berhasil dikirim ke TV")
-        done()
+        if (bad.isNotEmpty()) onRejected(bad)
+
+        // 2. kirim yang lolos
+        if (ok.isNotEmpty()) {
+            val client = s.client()
+            ok.forEachIndexed { i, (uri, name, size) ->
+                val uid = s.io {
+                    client.upload(cr, uri, name, size) { sent, total ->
+                        val pct = if (total > 0) sent * 100 / total else 100
+                        s.progressText = "Mengunggah ${i + 1}/${ok.size}: $name ($pct%)"
+                    }
+                }
+                s.io {
+                    client.request("POST", "/api/media/commit",
+                        JSONObject().put("uploadId", uid).put("name", name).put("size", size).toString())
+                }
+            }
+            s.toast("${ok.size} media berhasil dikirim ke TV")
+            done()
+        }
     }
 }
 

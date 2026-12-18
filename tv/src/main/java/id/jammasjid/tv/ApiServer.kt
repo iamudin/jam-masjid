@@ -33,6 +33,8 @@ class ApiServer(
         private val UID_RE = Regex("^[A-Za-z0-9_-]{1,64}$")
         private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "webp", "gif")
         private val VIDEO_EXT = setOf("mp4", "m4v", "webm")
+        private val LOGO_EXT = setOf("png", "jpg", "jpeg", "webp")
+        private const val MAX_LOGO = 5L * 1024 * 1024
     }
 
     override fun serve(session: IHTTPSession): Response = try {
@@ -108,6 +110,14 @@ class ApiServer(
                 if (!store.deleteMedia(p1)) return error(Response.Status.NOT_FOUND, "Media tidak ditemukan")
                 events.onDataChanged()
                 json(JSONObject().put("ok", true))
+            }
+
+            // ---------------------------------------------------- logo masjid
+            p0 == "logo" && p1 == "commit" && method == Method.POST -> commitLogo(JSONObject(readText(s)))
+            p0 == "logo" && p1 == null && method == Method.DELETE -> {
+                store.deleteLogo()
+                events.onDataChanged()
+                json(JSONObject().put("ok", true).put("logoFile", ""))
             }
 
             // ---------------------------------------------------- template
@@ -203,6 +213,12 @@ class ApiServer(
             in VIDEO_EXT -> "video"
             else -> { f.delete(); throw IllegalArgumentException("Format tidak didukung: .$ext (gunakan jpg/png/webp/gif/mp4/webm)") }
         }
+        // Frame media di TV 16:9 -> tolak yang rasionya berbeda (HP juga sudah memeriksa sebelum upload)
+        val size = MediaCheck.displaySize(f, type)
+        if (size == null) { f.delete(); throw IllegalArgumentException("File \"$name\" rusak atau tidak bisa dibaca") }
+        if (!MediaCheck.is16by9(size.first, size.second)) {
+            f.delete(); throw IllegalArgumentException(MediaCheck.ratioError(name, size.first, size.second))
+        }
         val id = UUID.randomUUID().toString().replace("-", "").take(12)
         val fileName = "$id.$ext"
         require(f.renameTo(File(store.mediaDir, fileName))) { "Gagal menyimpan media" }
@@ -210,11 +226,25 @@ class ApiServer(
             put("id", id); put("file", fileName); put("name", name); put("type", type)
             put("durationSec", body.optInt("durationSec", 0)); put("enabled", true)
             put("size", File(store.mediaDir, fileName).length())
+            put("width", size.first); put("height", size.second)
             put("addedAt", System.currentTimeMillis())
         }
         store.addMedia(item)
         events.onDataChanged()
         return json(item)
+    }
+
+    private fun commitLogo(body: JSONObject): Response {
+        val f = uploadFile(body.getString("uploadId"))
+        require(f.exists()) { "File upload tidak ditemukan" }
+        val name = body.optString("name", "logo")
+        val ext = name.substringAfterLast('.', "").lowercase().let { if (it == "jpeg") "jpg" else it }
+        if (ext !in LOGO_EXT) { f.delete(); throw IllegalArgumentException("Logo harus PNG, JPG, atau WEBP") }
+        if (f.length() > MAX_LOGO) { f.delete(); throw IllegalArgumentException("Logo maksimal 5 MB") }
+        if (MediaCheck.displaySize(f, "image") == null) { f.delete(); throw IllegalArgumentException("File logo bukan gambar yang valid") }
+        store.setLogo(f, ext)
+        events.onDataChanged()
+        return json(JSONObject().put("ok", true).put("logoFile", store.settings.optString("logoFile")))
     }
 
     // ------------------------------------------------------------------ helper
